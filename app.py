@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, session, redirect
 import spotipy
 import tidalapi
 import sys
+import os
 import logging
 import asyncio
 from spotify_to_tidal import auth, sync as _sync
@@ -13,12 +14,64 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+app.secret_key = os.getenv('FLASK_SECRET_KEY', 'dev-secret-key-change-in-production')
 
 SPOTIFY_SCOPES = 'playlist-read-private, user-library-read'
+
+# Store OAuth managers temporarily during auth flow
+oauth_managers = {}
 
 @app.route('/')
 def index():
     return render_template('index.html')
+
+@app.route('/callback')
+def callback():
+    """Handle Spotify OAuth callback"""
+    code = request.args.get('code')
+    error = request.args.get('error')
+    
+    if error:
+        logger.error(f"Spotify OAuth error: {error}")
+        return jsonify({'error': f'Spotify authorization failed: {error}'}), 400
+    
+    if not code:
+        return jsonify({'error': 'No authorization code provided'}), 400
+    
+    # Get the OAuth manager from session or temporary storage
+    username = session.get('spotify_username')
+    if not username:
+        return jsonify({'error': 'No active authentication session'}), 400
+    
+    # Recreate the OAuth manager to exchange code for token
+    redirect_uri = os.getenv('SPOTIFY_REDIRECT_URI', 'http://127.0.0.1:5000/callback')
+    spotify_config = session.get('spotify_config')
+    if not spotify_config:
+        return jsonify({'error': 'Spotify configuration not found in session'}), 400
+    
+    try:
+        credentials_manager = spotipy.SpotifyOAuth(
+            username=spotify_config['username'],
+            scope=SPOTIFY_SCOPES,
+            client_id=spotify_config['client_id'],
+            client_secret=spotify_config['client_secret'],
+            redirect_uri=redirect_uri,
+            cache_path=f'.cache-{spotify_config["username"]}',
+            requests_timeout=2,
+            open_browser=False
+        )
+        
+        # Exchange code for token
+        token_info = credentials_manager.get_access_token(code=code, check_cache=False, as_dict=True)
+        if token_info:
+            logger.info(f"Successfully obtained access token for {username}")
+            return render_template('index.html', message='Successfully authenticated! You can now sync playlists.')
+        else:
+            return jsonify({'error': 'Failed to obtain access token'}), 500
+            
+    except Exception as e:
+        logger.error(f"Error exchanging code for token: {str(e)}")
+        return jsonify({'error': f'Failed to complete authentication: {str(e)}'}), 500
 
 @app.route('/sync', methods=['POST'])
 def sync():
@@ -38,14 +91,24 @@ def sync():
         
         logger.info(f"Starting sync for playlist: {spotify_playlist_uri}")
         
+        # Get redirect URI from environment or use default
+        # For Docker, set SPOTIFY_REDIRECT_URI to your host machine's address
+        # e.g., http://localhost:5000/callback or http://your-host-ip:5000/callback
+        redirect_uri = os.getenv('SPOTIFY_REDIRECT_URI', 'http://127.0.0.1:5000/callback')
+        
         # Create Spotify config
         spotify_config = {
             'client_id': spotify_client_id,
             'client_secret': spotify_client_secret,
             'username': spotify_username,
-            'redirect_uri': 'http://127.0.0.1:8888/callback',
-            'open_browser': False
+            'redirect_uri': redirect_uri,
+            'open_browser': False,
+            'cache_path': f'.cache-{spotify_username}'
         }
+        
+        # Store config in session for callback handler
+        session['spotify_config'] = spotify_config
+        session['spotify_username'] = spotify_username
         
         # Open Spotify session
         try:
@@ -53,8 +116,18 @@ def sync():
             spotify_session = auth.open_spotify_session(spotify_config)
             logger.info("Spotify session opened successfully")
         except Exception as e:
-            logger.error(f"Failed to open Spotify session: {str(e)}")
-            return jsonify({'error': f'Failed to open Spotify session: {str(e)}'}), 500
+            error_msg = str(e)
+            # Check if this is an auth required error
+            if error_msg.startswith('AUTH_REQUIRED:'):
+                auth_url = error_msg.split(':', 1)[1]
+                logger.info(f"Authentication required, redirecting to: {auth_url}")
+                return jsonify({
+                    'error': 'Authentication required',
+                    'auth_url': auth_url,
+                    'message': 'Please authorize with Spotify first'
+                }), 401
+            logger.error(f"Failed to open Spotify session: {error_msg}")
+            return jsonify({'error': f'Failed to open Spotify session: {error_msg}'}), 500
         
         # Open Tidal session (this will use existing session if available)
         try:
@@ -115,5 +188,5 @@ def sync():
         return jsonify({'error': f'Unexpected error: {str(e)}'}), 500
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    app.run(host='0.0.0.0', debug=True, port=5000)
 

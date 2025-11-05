@@ -14,15 +14,36 @@ __all__ = [
 SPOTIFY_SCOPES = 'playlist-read-private, user-library-read'
 
 def open_spotify_session(config) -> spotipy.Spotify:
+    cache_path = config.get('cache_path', f'.cache-{config["username"]}')
+    open_browser = config.get('open_browser', True)
     credentials_manager = spotipy.SpotifyOAuth(username=config['username'],
        scope=SPOTIFY_SCOPES,
        client_id=config['client_id'],
        client_secret=config['client_secret'],
        redirect_uri=config['redirect_uri'],
+       cache_path=cache_path,
        requests_timeout=2,
-       open_browser=config.get('open_browser', True))
+       open_browser=open_browser)
+    
+    # If open_browser=False, we're in a web context and should use web-based flow
+    # Check for cached token first
     try:
-        credentials_manager.get_access_token(as_dict=False)
+        token = credentials_manager.get_access_token(as_dict=False, check_cache=True)
+        if token:
+            return spotipy.Spotify(oauth_manager=credentials_manager)
+    except spotipy.SpotifyOauthError:
+        pass
+    
+    # No cached token found - if in web context, return auth URL instead of prompting
+    if not open_browser:
+        auth_url = credentials_manager.get_authorize_url()
+        raise Exception(f"AUTH_REQUIRED:{auth_url}")
+    
+    # For CLI usage, try to get token (will prompt user)
+    try:
+        token = credentials_manager.get_access_token(as_dict=False)
+        if not token:
+            raise spotipy.SpotifyOauthError("No cached token found. User needs to authorize.")
     except spotipy.SpotifyOauthError:
         sys.exit("Error opening Spotify sesion; could not get token for username: ".format(config['username']))
 
