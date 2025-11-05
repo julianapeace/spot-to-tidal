@@ -16,6 +16,26 @@ Setup
 0. Copy and paste the value in 'redirect_uri' of the config file to Redirect URIs at developer.spotify.com and press ADD
 0. Enter your Spotify username to the config file
 
+Running
+-------
+
+**CLI Mode:**
+```bash
+spotify_to_tidal
+```
+
+**Web Interface:**
+```bash
+python app.py
+```
+Then open http://127.0.0.1:5000 in your browser.
+
+**Docker:**
+```bash
+docker build -t demo .
+docker run -e SPOTIFY_REDIRECT_URI=http://localhost:5000/callback -p 5000:5000 demo
+```
+
 Usage
 ----
 To synchronize all of your Spotify playlists with your Tidal account run the following from the project root directory
@@ -40,10 +60,3 @@ spotify_to_tidal --sync-favorites
 See example_config.yml for more configuration options, and `spotify_to_tidal --help` for more options.
 
 ---
-
-#### Join our amazing community as a code contributor
-<br><br>
-<a href="https://github.com/spotify2tidal/spotify_to_tidal/graphs/contributors">
-  <img class="dark-light" src="https://contrib.rocks/image?repo=spotify2tidal/spotify_to_tidal&anon=0&columns=25&max=100&r=true" />
-</a>
-# spot-to-tidal
