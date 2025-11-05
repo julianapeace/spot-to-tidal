@@ -87,6 +87,31 @@
         #oauth-link:hover {
             text-decoration: underline;
         }
+        .github-link {
+            margin-top: 30px;
+            text-align: center;
+            padding-top: 20px;
+            border-top: 1px solid #ddd;
+        }
+        .github-link a {
+            color: #666;
+            text-decoration: none;
+            font-size: 14px;
+        }
+        .github-link a:hover {
+            color: #1DB954;
+            text-decoration: underline;
+        }
+        .qr-code {
+            margin: 15px auto;
+            display: block;
+        }
+        .qr-code img {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 5px;
+            background: white;
+        }
     </style>
 </head>
 <body>
@@ -113,6 +138,14 @@
             <button type="submit" id="sync-button">Sync Playlist</button>
         </form>
         <div id="result"></div>
+        <div class="github-link">
+            <div class="qr-code">
+                <a href="https://github.com/julianapeace/spot-to-tidal" target="_blank">
+                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=https://github.com/julianapeace/spot-to-tidal" alt="GitHub Repository QR Code" />
+                </a>
+            </div>
+            <a href="https://github.com/julianapeace/spot-to-tidal" target="_blank">View Code on Github</a>
+        </div>
     </div>
 
     <script>
